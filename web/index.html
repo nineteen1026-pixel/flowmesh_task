@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flowmesh · operator view</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>flowmesh</h1>
+  <span class="sub" id="wf-name">workflow: &mdash;</span>
+  <span class="sub" id="poll-state">connecting&hellip;</span>
+</header>
+
+<main>
+  <section id="overview">
+    <h2>run overview</h2>
+    <div class="tiles">
+      <div class="tile"><span class="tile-label">total</span><span class="tile-value" id="ov-total">0</span></div>
+      <div class="tile ok"><span class="tile-label">succeeded</span><span class="tile-value" id="ov-succeeded">0</span></div>
+      <div class="tile bad"><span class="tile-label">failed</span><span class="tile-value" id="ov-failed">0</span></div>
+      <div class="tile busy"><span class="tile-label">running</span><span class="tile-value" id="ov-running">0</span></div>
+      <div class="tile"><span class="tile-label">cancelled</span><span class="tile-value" id="ov-cancelled">0</span></div>
+    </div>
+    <p class="hint" id="latest-run">latest run: &mdash;</p>
+  </section>
+
+  <section id="graph">
+    <h2>execution plan</h2>
+    <p class="hint" id="plan-stats">&mdash;</p>
+    <div class="batches" id="batches"></div>
+    <ul class="legend">
+      <li><i class="dot st-pending"></i>pending</li>
+      <li><i class="dot st-ready"></i>ready</li>
+      <li><i class="dot st-running"></i>running</li>
+      <li><i class="dot st-succeeded"></i>succeeded</li>
+      <li><i class="dot st-failed"></i>failed</li>
+      <li><i class="dot st-skipped"></i>skipped</li>
+      <li><i class="dot st-cancelled"></i>cancelled</li>
+    </ul>
+  </section>
+
+  <section id="events">
+    <h2>recent events</h2>
+    <table class="log">
+      <thead>
+        <tr><th>seq</th><th>time</th><th>level</th><th>task</th><th>message</th></tr>
+      </thead>
+      <tbody id="log-rows">
+        <tr class="empty"><td colspan="5">no log entries yet</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+
+<footer class="bar">
+  <span class="sub">read only view &middot; polls every 2s</span>
+  <span class="sub" id="last-update">&mdash;</span>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
