@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"flowmesh/internal/model"
@@ -28,6 +29,28 @@ func TestRegisterAndLookup(t *testing.T) {
 	}
 	if !r.Has("extract") || r.Len() != 1 {
 		t.Fatalf("registry state is wrong")
+	}
+}
+
+func TestRegisterTableRejectsNilHandler(t *testing.T) {
+	r := New()
+	h := HandlerFunc(noop)
+	// Sorted order places "bad" before "good", so the nil entry is hit
+	// before any handler is installed.
+	table := Table{"bad": nil, "good": h}
+	err := r.RegisterTable(table)
+	if !errors.Is(err, ErrNilHandler) {
+		t.Fatalf("RegisterTable with a nil entry error = %v, want ErrNilHandler", err)
+	}
+	// The good entry must not have leaked in before the failure stopped the
+	// installation.
+	if r.Has("good") {
+		t.Fatalf("RegisterTable partially installed handlers despite the nil entry error")
+	}
+	// The offending type name should appear in the message so the caller
+	// can find the broken entry.
+	if !strings.Contains(err.Error(), "bad") {
+		t.Fatalf("RegisterTable error = %q, want it to name the nil entry", err.Error())
 	}
 }
 

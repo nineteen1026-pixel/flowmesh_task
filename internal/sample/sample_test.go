@@ -2,12 +2,14 @@ package sample
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
 	"flowmesh/internal/clock"
 	"flowmesh/internal/model"
 	"flowmesh/internal/plan"
+	"flowmesh/internal/registry"
 	"flowmesh/internal/validate"
 )
 
@@ -53,6 +55,62 @@ func TestEveryTaskTypeHasAHandler(t *testing.T) {
 		if _, err := reg.Lookup(kind); err != nil {
 			t.Errorf("Lookup(%s) error: %v", kind, err)
 		}
+	}
+}
+
+// TestKindsMatchDeclaredTypes guards against the workflow declaring one type
+// name (e.g. "notify") while Kinds()/Table() build a different one (e.g.
+// "notification"). When the two disagree the declared task silently falls
+// through to the no-op default handler at run time.
+func TestKindsMatchDeclaredTypes(t *testing.T) {
+	declared := Workflow().Types()
+	if !reflect.DeepEqual(declared, Kinds()) {
+		t.Fatalf("workflow declares %v but Kinds() returns %v; they must agree", declared, Kinds())
+	}
+}
+
+// TestEveryDeclaredTypeResolvesWithoutDefault rebuilds the registry from
+// Table() without the no-op default handler, so a missing type is not masked.
+// Every type declared by the workflow must resolve to a real handler rather
+// than falling through to the no-op default. The verify handler is allowed to
+// return an error on the first attempt (it is intentionally flaky to exercise
+// retries); what matters is that it resolves and is not the no-op sentinel.
+func TestEveryDeclaredTypeResolvesWithoutDefault(t *testing.T) {
+	reg := registry.New()
+	if err := reg.RegisterTable(Table(clock.NewFake())); err != nil {
+		t.Fatalf("RegisterTable error: %v", err)
+	}
+	for _, kind := range Workflow().Types() {
+		handler, err := reg.Lookup(kind)
+		if err != nil {
+			t.Fatalf("Lookup(%s) error without default: %v", kind, err)
+		}
+		res, _ := handler.Execute(context.Background(), model.Task{Name: kind, Type: kind}, 1)
+		if strings.Contains(res.Note, "no-op handler for type") {
+			t.Fatalf("type %s resolved to the no-op default (Note=%q) — no real handler registered", kind, res.Note)
+		}
+	}
+}
+
+// TestNotifyHandlerIsRegistered pins the specific failure: the workflow
+// declares "notify", and the real notify handler must be reachable (it sleeps
+// ~1ms and reports "1 message"), not the no-op fallback.
+func TestNotifyHandlerIsRegistered(t *testing.T) {
+	reg := Registry(clock.NewFake())
+	handler, err := reg.Lookup("notify")
+	if err != nil {
+		t.Fatalf("Lookup(notify) error: %v", err)
+	}
+	task := model.Task{Name: "notify", Type: "notify"}
+	res, err := handler.Execute(context.Background(), task, 1)
+	if err != nil {
+		t.Fatalf("Execute error: %v", err)
+	}
+	if strings.Contains(res.Note, "no-op handler for type") {
+		t.Fatalf("notify fell through to the no-op default (Note=%q)", res.Note)
+	}
+	if !strings.Contains(res.Note, "notify produced 1 message") {
+		t.Fatalf("notify handler output = %q, want it to produce 1 message", res.Note)
 	}
 }
 
