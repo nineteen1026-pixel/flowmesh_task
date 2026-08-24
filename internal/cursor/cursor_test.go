@@ -144,6 +144,81 @@ func TestNext(t *testing.T) {
 	}
 }
 
+func TestNextAdvancesByReturnedNotByLimit(t *testing.T) {
+	// A short page returned fewer rows than limit. The next cursor must
+	// resume at offset+returned, not at offset+limit, otherwise the rows
+	// in between are skipped.
+	c := Cursor{Offset: 0, Limit: 5}
+	next, ok := c.Next(3, 7)
+	if !ok || next.Offset != 3 || next.Limit != 5 {
+		t.Fatalf("Next(3,7) = %+v, %v; want offset 3", next, ok)
+	}
+
+	// A short page that is not yet the end must still advertise a next
+	// page: 3 of 4 rows returned leaves one row to visit.
+	short := Cursor{Offset: 0, Limit: 5}
+	if next, ok := short.Next(3, 4); !ok || next.Offset != 3 {
+		t.Fatalf("Next(3,4) = %+v, %v; want offset 3, ok", next, ok)
+	}
+
+	// Reaching the total stops the walk.
+	end := Cursor{Offset: 3, Limit: 5}
+	if _, ok := end.Next(1, 4); ok {
+		t.Fatalf("Next at the end still advertised another page")
+	}
+}
+
+// TestShortPageWalkVisitsEveryRecordOnce drives a full forward walk where
+// the first page is short (returns fewer rows than limit). It asserts
+// that every record is visited exactly once, covering both the skip and
+// the early-stop faces of the offset cursor bug.
+func TestShortPageWalkVisitsEveryRecordOnce(t *testing.T) {
+	const total = 7
+	c, err := First(5)
+	if err != nil {
+		t.Fatalf("First error: %v", err)
+	}
+
+	visited := make(map[int]int)
+	var order []int
+	for {
+		from, to := c.Window(total)
+		returned := to - from
+		// Simulate a short first page: only 3 of the 5 possible rows
+		// were actually returned by the source.
+		if c.Offset == 0 && returned > 3 {
+			returned = 3
+		}
+		for i := 0; i < returned; i++ {
+			visited[from+i]++
+			order = append(order, from+i)
+		}
+		next, ok := c.Next(returned, total)
+		if !ok {
+			break
+		}
+		c = next
+	}
+
+	if len(order) != total {
+		t.Fatalf("walk visited %d records, want %d (%v)", len(order), total, order)
+	}
+	for i := 0; i < total; i++ {
+		if visited[i] != 1 {
+			t.Errorf("record %d visited %d times (order=%v)", i, visited[i], order)
+		}
+	}
+	want := []int{0, 1, 2, 3, 4, 5, 6}
+	if len(order) != len(want) {
+		t.Fatalf("order length = %d, want %d", len(order), len(want))
+	}
+	for i := range want {
+		if order[i] != want[i] {
+			t.Fatalf("order = %v, want %v", order, want)
+		}
+	}
+}
+
 func TestInvalidCursorStringIsEmpty(t *testing.T) {
 	if got := (Cursor{Offset: -1, Limit: 0}).String(); got != "" {
 		t.Fatalf("String() = %q, want empty", got)

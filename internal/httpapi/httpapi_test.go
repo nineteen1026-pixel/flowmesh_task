@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -190,6 +191,53 @@ func TestRunsPagination(t *testing.T) {
 	decode(t, do(t, api, "/api/runs?offset=1&limit=1"), &offsetPage)
 	if len(offsetPage.Runs) != 1 || offsetPage.Runs[0].ID != "r2" {
 		t.Fatalf("offset page = %+v", offsetPage.Runs)
+	}
+}
+
+// TestRunsFullWalkVisitsEveryRunOnce drives a cursor-only walk of
+// /api/runs and asserts that every run is returned exactly once and
+// that the walk terminates without a runaway cursor. It covers the
+// offset-cursor fix end to end through the public HTTP API.
+func TestRunsFullWalkVisitsEveryRunOnce(t *testing.T) {
+	runs := []*model.Run{
+		testRun("r1", state.Succeeded),
+		testRun("r2", state.Succeeded),
+		testRun("r3", state.Succeeded),
+		testRun("r4", state.Succeeded),
+		testRun("r5", state.Succeeded),
+	}
+	api := newAPI(t, runs...)
+
+	for _, limit := range []int{1, 2, 3, 5, 50} {
+		t.Run(fmt.Sprintf("limit=%d", limit), func(t *testing.T) {
+			seen := make(map[string]int)
+			var order []string
+			target := fmt.Sprintf("/api/runs?limit=%d", limit)
+			for step := 0; step < 50; step++ {
+				var body runsResponse
+				decode(t, do(t, api, target), &body)
+				for _, r := range body.Runs {
+					seen[r.ID]++
+					order = append(order, r.ID)
+				}
+				if body.Page.NextCursor == "" {
+					break
+				}
+				target = "/api/runs?cursor=" + body.Page.NextCursor
+			}
+			if len(order) != len(runs) {
+				t.Fatalf("limit=%d visited %d runs, want %d (order=%v)", limit, len(order), len(runs), order)
+			}
+			for _, r := range runs {
+				if seen[r.ID] != 1 {
+					t.Errorf("limit=%d: run %s visited %d times (order=%v)", limit, r.ID, seen[r.ID], order)
+				}
+			}
+			// newest first
+			if order[0] != "r5" || order[len(order)-1] != "r1" {
+				t.Errorf("limit=%d: walk order not newest-first: %v", limit, order)
+			}
+		})
 	}
 }
 
