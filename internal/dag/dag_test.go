@@ -109,6 +109,52 @@ func TestNeighbourQueries(t *testing.T) {
 	}
 }
 
+func TestSuccessorsDoesNotAliasOrMutate(t *testing.T) {
+	// Insertion order zebra before apple so the sorted neighbours keep
+	// zebra first.
+	g := build(t, []string{"start", "zebra", "apple", "end"},
+		[][2]string{{"start", "zebra"}, {"start", "apple"}, {"zebra", "end"}, {"apple", "end"}})
+
+	succ, err := g.Successors("start")
+	if err != nil {
+		t.Fatalf("Successors error: %v", err)
+	}
+	if !reflect.DeepEqual(succ, []string{"zebra", "apple"}) {
+		t.Fatalf("Successors(start) = %v, want [zebra apple]", succ)
+	}
+
+	// Mutating the returned slice must not reach the graph's internals.
+	succ[0] = "MUTATED"
+	succ2, err := g.Successors("start")
+	if err != nil {
+		t.Fatalf("Successors error: %v", err)
+	}
+	if succ2[0] == "MUTATED" {
+		t.Fatalf("Successors returned an aliased slice: caller mutation leaked into the graph (%v)", succ2)
+	}
+	if !reflect.DeepEqual(succ2, []string{"zebra", "apple"}) {
+		t.Fatalf("Successors(start) after mutation = %v, want [zebra apple]", succ2)
+	}
+}
+
+func TestSuccessorsStableAcrossQueries(t *testing.T) {
+	// Repeated read-only queries must not change the graph's neighbour
+	// order. Regression for a query that sorted its output in place.
+	g := build(t, []string{"start", "zebra", "apple"},
+		[][2]string{{"start", "apple"}, {"start", "zebra"}})
+
+	want := []string{"zebra", "apple"}
+	for i := 0; i < 5; i++ {
+		succ, err := g.Successors("start")
+		if err != nil {
+			t.Fatalf("Successors error: %v", err)
+		}
+		if !reflect.DeepEqual(succ, want) {
+			t.Fatalf("Successors(start) on call %d = %v, want %v", i, succ, want)
+		}
+	}
+}
+
 func TestTopoSortDeterministic(t *testing.T) {
 	g := build(t, []string{"a", "b", "c", "d"}, [][2]string{{"a", "b"}, {"a", "c"}, {"b", "d"}, {"c", "d"}})
 	order, err := g.TopoSort()

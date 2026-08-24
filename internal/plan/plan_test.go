@@ -154,6 +154,57 @@ func TestCriticalPath(t *testing.T) {
 	}
 }
 
+func TestCriticalPathTieBreaksByInsertionOrder(t *testing.T) {
+	// Two equal-length branches from start to end. Insertion order keeps
+	// zebra before apple, so the critical path must walk through zebra.
+	g := build(t, []string{"start", "zebra", "apple", "end"},
+		[][2]string{{"start", "zebra"}, {"start", "apple"}, {"zebra", "end"}, {"apple", "end"}})
+	p, err := Build(g)
+	if err != nil {
+		t.Fatalf("Build error: %v", err)
+	}
+	path, err := p.CriticalPath(g)
+	if err != nil {
+		t.Fatalf("CriticalPath error: %v", err)
+	}
+	want := []string{"start", "zebra", "end"}
+	if !reflect.DeepEqual(path, want) {
+		t.Fatalf("CriticalPath() = %v, want %v (insertion order tie-break)", path, want)
+	}
+}
+
+func TestCriticalPathDoesNotMutateGraph(t *testing.T) {
+	// A read-only critical path query must not change the graph's own
+	// neighbour ordering. Regression for a query that re-sorted the
+	// graph's successor slice in place.
+	g := build(t, []string{"start", "zebra", "apple", "end"},
+		[][2]string{{"start", "apple"}, {"start", "zebra"}, {"zebra", "end"}, {"apple", "end"}})
+	p, err := Build(g)
+	if err != nil {
+		t.Fatalf("Build error: %v", err)
+	}
+	before, err := g.Successors("start")
+	if err != nil {
+		t.Fatalf("Successors error: %v", err)
+	}
+	want := []string{"zebra", "apple"}
+	if !reflect.DeepEqual(before, want) {
+		t.Fatalf("Successors(start) before query = %v, want %v", before, want)
+	}
+
+	if _, err := p.CriticalPath(g); err != nil {
+		t.Fatalf("CriticalPath error: %v", err)
+	}
+
+	after, err := g.Successors("start")
+	if err != nil {
+		t.Fatalf("Successors error: %v", err)
+	}
+	if !reflect.DeepEqual(after, want) {
+		t.Fatalf("Successors(start) after CriticalPath = %v, want %v (query must not mutate graph)", after, want)
+	}
+}
+
 func TestOrderAndSortedNodes(t *testing.T) {
 	p, err := Build(diamond(t))
 	if err != nil {

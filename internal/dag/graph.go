@@ -150,14 +150,14 @@ func (g *Graph) Edges() []Edge {
 	return out
 }
 
-// Successors lists the nodes that directly depend on name.
+// Successors lists the nodes that directly depend on name, in insertion
+// order. The returned slice is a copy and does not alias the graph's
+// internal storage, so callers may mutate it freely.
 func (g *Graph) Successors(name string) ([]string, error) {
 	if !g.Has(name) {
 		return nil, &MissingNodeError{Name: name}
 	}
-	out := g.outgoing[name]
-	sort.SliceStable(out, func(i, j int) bool { return g.index[out[i]] < g.index[out[j]] })
-	return out, nil
+	return g.sorted(g.outgoing[name]), nil
 }
 
 // Predecessors lists the nodes that name directly depends on.
