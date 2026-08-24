@@ -127,6 +127,52 @@ func TestVariables(t *testing.T) {
 	}
 }
 
+func TestIsEngineInjected(t *testing.T) {
+	cases := []struct {
+		name string
+		want bool
+	}{
+		{"state.a", true},
+		{"state", false}, // no namespace qualifier
+		{"run.id", true},
+		{"run.workflow", true},
+		{"output.b", true},
+		{"mode", false},
+		{"dry-run", false}, // dash is not a namespace boundary
+		{"", false},
+		{"x.y", false}, // unknown namespace
+	}
+	for _, tc := range cases {
+		if got := IsEngineInjected(tc.name); got != tc.want {
+			t.Errorf("IsEngineInjected(%q) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestExternalVariables(t *testing.T) {
+	vars, err := ExternalVariables(`mode == "full" && dry-run != "true" && state.a == "succeeded" && run.id != "" && output.b != ""`)
+	if err != nil {
+		t.Fatalf("ExternalVariables error: %v", err)
+	}
+	want := []string{"dry-run", "mode"}
+	if !reflect.DeepEqual(vars, want) {
+		t.Fatalf("ExternalVariables() = %v, want %v", vars, want)
+	}
+	// A blank expression yields nil, matching Variables.
+	if vars, err := ExternalVariables("   "); err != nil || vars != nil {
+		t.Fatalf("ExternalVariables(blank) = %v, %v", vars, err)
+	}
+	// A condition that only reads engine-injected variables yields nil,
+	// since the caller has nothing to supply.
+	if vars, err := ExternalVariables(`state.a == "succeeded" || run.id != ""`); err != nil || vars != nil {
+		t.Fatalf("ExternalVariables(engine-only) = %v, %v, want nil", vars, err)
+	}
+	// Syntax errors propagate.
+	if _, err := ExternalVariables("("); err == nil {
+		t.Fatalf("ExternalVariables accepted invalid input")
+	}
+}
+
 func TestParseRendersCanonicalForm(t *testing.T) {
 	node, err := Parse(`mode == "full" && !flag`)
 	if err != nil {

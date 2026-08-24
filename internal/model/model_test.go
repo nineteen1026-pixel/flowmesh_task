@@ -192,6 +192,50 @@ func TestVars(t *testing.T) {
 	}
 }
 
+func TestConditionVars(t *testing.T) {
+	// The condition mixes caller-supplied variables (mode, dry-run) with
+	// variables the execution engine injects automatically (state.a,
+	// run.id, output.b). Only the caller-supplied ones may appear.
+	wf := &Workflow{
+		Name:        "ingest",
+		Version:     "1.0.0",
+		MaxParallel: 2,
+		Tasks: []Task{
+			{Name: "a", Type: "extract"},
+			{Name: "b", Type: "transform", Deps: []string{"a"},
+				When: `mode == "full" && dry-run != "true" && state.a == "succeeded" && run.id != "" && output.b != ""`},
+			{Name: "c", Type: "load", Deps: []string{"b"},
+				When: `mode == "incremental"`},
+		},
+	}
+	got := wf.ConditionVars()
+	want := []string{"dry-run", "mode"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ConditionVars() = %v, want %v", got, want)
+	}
+
+	// A condition that reads only engine-injected variables yields nil,
+	// since the caller has nothing to supply.
+	engineOnly := &Workflow{
+		Name:        "ingest",
+		Version:     "1.0.0",
+		MaxParallel: 2,
+		Tasks: []Task{
+			{Name: "a", Type: "extract"},
+			{Name: "b", Type: "transform", Deps: []string{"a"}, When: `state.a == "succeeded"`},
+		},
+	}
+	if got := engineOnly.ConditionVars(); got != nil {
+		t.Fatalf("ConditionVars() = %v, want nil when only engine vars are referenced", got)
+	}
+
+	// A nil workflow is safe.
+	var nilWf *Workflow
+	if got := nilWf.ConditionVars(); got != nil {
+		t.Fatalf("ConditionVars on a nil workflow = %v, want nil", got)
+	}
+}
+
 func TestRunCloneIsDeep(t *testing.T) {
 	run := NewRun("run-1", sampleWorkflow(), time.Time{})
 	run.SetVar("mode", "full")

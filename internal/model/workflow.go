@@ -102,8 +102,11 @@ func (w *Workflow) Types() []string {
 	return out
 }
 
-// ConditionVars lists, sorted and deduplicated, the run variables the task
-// conditions of the workflow read.
+// ConditionVars lists, sorted and deduplicated, the condition variables
+// a caller must supply for the workflow's tasks. Variables the execution
+// engine injects automatically (state.<task>, run.*, output.<task>) are
+// excluded, since they are visible to conditions at runtime but are not
+// something the caller provides.
 func (w *Workflow) ConditionVars() []string {
 	if w == nil {
 		return nil
@@ -114,7 +117,7 @@ func (w *Workflow) ConditionVars() []string {
 		if task.When == "" {
 			continue
 		}
-		names, err := expr.Variables(task.When)
+		names, err := expr.ExternalVariables(task.When)
 		if err != nil {
 			continue
 		}
