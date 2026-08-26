@@ -102,9 +102,11 @@ var latency = map[string]time.Duration{
 	"notify":    1 * time.Millisecond,
 }
 
-// Kinds lists the task types the demonstration handlers implement.
+// Kinds lists the task types the demonstration handlers implement. The
+// names match the Type values declared by Workflow() so every declared task
+// resolves to a real handler.
 func Kinds() []string {
-	return []string{"extract", "load", "notification", "transform", "verify"}
+	return []string{"extract", "load", "notify", "transform", "verify"}
 }
 
 // Table builds the handler table of the demonstration workflow, keyed by
