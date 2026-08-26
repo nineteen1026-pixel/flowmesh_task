@@ -207,8 +207,10 @@ func (m *Memory) Import(payloads [][]byte) (int, error) {
 	return saved, nil
 }
 
-// After returns up to limit runs that follow the run with the given id in
-// the newest first order. It reports false when the id is unknown.
+// After returns up to limit runs that follow the run with the given id
+// in the newest first order. The anchor id itself is never included in
+// the result, so paging from one batch's last id to the next visits
+// every run exactly once. It reports false when the id is unknown.
 func (m *Memory) After(id string, limit int) ([]*model.Run, bool) {
 	if limit <= 0 {
 		return nil, false
@@ -218,7 +220,11 @@ func (m *Memory) After(id string, limit int) ([]*model.Run, bool) {
 		if run.ID != id {
 			continue
 		}
-		from := i
+		// Start strictly after the anchor so the anchor is not repeated.
+		from := i + 1
+		if from >= len(all) {
+			return nil, true
+		}
 		to := from + limit
 		if to > len(all) {
 			to = len(all)

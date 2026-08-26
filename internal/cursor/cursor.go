@@ -77,17 +77,25 @@ func (c Cursor) Validate() error {
 
 // Next returns the cursor for the page following a result of size
 // returned rows. It reports false when the page was the last one.
+//
+// The cursor advances by the number of rows actually returned, not by
+// the page size, so that a "short page" (one that returned fewer rows
+// than limit, for instance because the underlying source was filtered
+// or truncated) does not skip past unvisited rows. A short page is not
+// necessarily the end: as long as offset+returned is still below total
+// there are more rows to visit, so the next cursor is returned. The
+// walk stops only when the offset has reached the total, or when the
+// page returned nothing at all.
 func (c Cursor) Next(returned, total int) (Cursor, bool) {
 	if returned <= 0 {
 		return Cursor{}, false
 	}
-	next := Cursor{Offset: c.Offset + c.Limit, Limit: c.Limit}
-	if next.Offset >= total {
+	offset := c.Offset + returned
+	if offset >= total {
 		return Cursor{}, false
 	}
-	return next, true
+	return Cursor{Offset: offset, Limit: c.Limit}, true
 }
-
 // Window clamps the cursor against a collection of the given length and
 // returns the half open range [from, to).
 func (c Cursor) Window(length int) (int, int) {

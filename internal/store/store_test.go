@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -173,6 +174,79 @@ func TestPage(t *testing.T) {
 	}
 	if window, _ = m.Page(2, 1); window != nil {
 		t.Fatalf("Page(2,1) = %v", window)
+	}
+}
+
+func TestAfterExcludesAnchorAndPagesForward(t *testing.T) {
+	m := MustNewMemory(16)
+	for _, id := range []string{"r1", "r2", "r3", "r4", "r5"} {
+		_ = m.Save(newRun(id, state.Succeeded))
+	}
+	// newest-first order is r5,r4,r3,r2,r1
+
+	// The anchor must never appear in its own next batch.
+	first, ok := m.After("r5", 2)
+	if !ok || len(first) != 2 || first[0].ID != "r4" || first[1].ID != "r3" {
+		t.Fatalf("After(r5,2) = %v, %v", first, ok)
+	}
+
+	// A batch ending at the last record yields an empty next batch.
+	last, ok := m.After("r2", 2)
+	if !ok || len(last) != 1 || last[0].ID != "r1" {
+		t.Fatalf("After(r2,2) = %v, %v", last, ok)
+	}
+	empty, ok := m.After("r1", 2)
+	if !ok || len(empty) != 0 {
+		t.Fatalf("After(r1,2) = %v, %v; want empty, true", empty, ok)
+	}
+
+	// An unknown anchor reports false.
+	if _, ok := m.After("nope", 2); ok {
+		t.Fatalf("After(unknown) reported true")
+	}
+	if _, ok := m.After("r5", 0); ok {
+		t.Fatalf("After with non-positive limit reported true")
+	}
+}
+
+// TestAfterWalkVisitsEveryRecordOnce walks the store forward by chaining
+// the last id of each batch as the next anchor. It asserts that every
+// run is returned exactly once and that the anchor never reappears.
+func TestAfterWalkVisitsEveryRecordOnce(t *testing.T) {
+	m := MustNewMemory(16)
+	const n = 7
+	for i := 1; i <= n; i++ {
+		_ = m.Save(newRun(fmt.Sprintf("r%d", i), state.Succeeded))
+	}
+
+	// newest-first order is r7..r1; anchor on the newest and walk.
+	seen := make(map[string]int)
+	anchor := "r7"
+	const limit = 2
+	// Bound the walk so a buggy After (one that re-emits the anchor) fails
+	// fast instead of spinning until the test deadline.
+	maxSteps := n + 1
+	for step := 0; step < maxSteps; step++ {
+		batch, ok := m.After(anchor, limit)
+		if !ok || len(batch) == 0 {
+			break
+		}
+		for _, run := range batch {
+			seen[run.ID]++
+		}
+		anchor = batch[len(batch)-1].ID
+	}
+
+	if len(seen) != n-1 {
+		t.Fatalf("walk visited %d runs, want %d", len(seen), n-1)
+	}
+	for i := 1; i < n; i++ { // r7 is the anchor, never returned
+		if seen[fmt.Sprintf("r%d", i)] != 1 {
+			t.Errorf("r%d visited %d times", i, seen[fmt.Sprintf("r%d", i)])
+		}
+	}
+	if _, present := seen["r7"]; present {
+		t.Errorf("anchor r7 was included in a follow-up batch")
 	}
 }
 
