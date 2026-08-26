@@ -24,10 +24,6 @@ var ErrTimeout = errors.New("schedule: task attempt timed out")
 // the context was cancelled.
 var ErrCancelled = errors.New("schedule: task cancelled")
 
-// acquirePause is how long a task waits before retrying to take a per
-// type concurrency token.
-const acquirePause = time.Millisecond
-
 // runTask drives a single task through its lifecycle.
 func (e *execution) runTask(ctx context.Context, task model.Task) {
 	if reason, blocked := e.blockedBy(task); blocked {
@@ -115,23 +111,26 @@ func (e *execution) env() expr.MapEnv {
 	return out
 }
 
-// acquire takes the per type concurrency token, waiting until one frees
-// up. It reports false when the task was cancelled while waiting.
+// acquire takes the per type concurrency token, blocking until one frees
+// up. It reports false when the task was cancelled while waiting. Using
+// the limiter's queueing Acquire (rather than a tight TryAcquire retry
+// loop) means waiters never inflate the rejected counter.
 func (e *execution) acquire(ctx context.Context, task model.Task) bool {
-	for {
-		if err := e.sched.limiter.TryAcquire(task.Type); err == nil {
-			return true
-		}
-		if err := ctx.Err(); err != nil {
-			e.abandon([]string{task.Name}, "context cancelled")
-			return false
-		}
-		if e.stopped() {
-			e.abandon([]string{task.Name}, "run stopped")
-			return false
-		}
-		e.sched.clock.Sleep(acquirePause)
+	if err := e.sched.limiter.Acquire(ctx, task.Type); err == nil {
+		return true
 	}
+	if err := ctx.Err(); err != nil {
+		e.abandon([]string{task.Name}, "context cancelled")
+		return false
+	}
+	if e.stopped() {
+		e.abandon([]string{task.Name}, "run stopped")
+		return false
+	}
+	// An exhausted per key limit with no progress path: treat it as a
+	// cancellation rather than spinning.
+	e.abandon([]string{task.Name}, "context cancelled")
+	return false
 }
 
 // execute runs the attempt loop of a task that is cleared to start.

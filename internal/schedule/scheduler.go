@@ -203,8 +203,12 @@ func (s *Scheduler) Run(ctx context.Context, wf *model.Workflow, vars map[string
 	}
 
 	ex := &execution{sched: s, run: run, wf: wf, graph: g, plan: p}
+	runCtx, cancel := context.WithCancel(ctx)
+	ex.runCtx = runCtx
+	ex.cancel = cancel
+	defer cancel()
 	ex.start(ctx)
-	ex.executeBatches(ctx)
+	ex.executeBatches()
 	ex.finish(ctx)
 	return run, nil
 }
@@ -220,6 +224,11 @@ type execution struct {
 	// stop is set once a critical task failed or the context was
 	// cancelled; remaining work is then abandoned.
 	stop bool
+	// runCtx is the run scoped context. It is the caller's context
+	// derived with a cancel that setStopped triggers, so a critical
+	// failure wakes every task parked in limiter.Acquire.
+	runCtx context.Context
+	cancel context.CancelFunc
 }
 
 func (e *execution) start(ctx context.Context) {
@@ -245,7 +254,8 @@ func (e *execution) start(ctx context.Context) {
 	e.fireHook(ctx, hook.Context{Phase: hook.PhaseRunStart, Run: e.run})
 }
 
-func (e *execution) executeBatches(ctx context.Context) {
+func (e *execution) executeBatches() {
+	ctx := e.runCtx
 	for _, batch := range e.plan.Batches() {
 		if e.stopped() {
 			e.abandon(batch.Nodes, "run stopped")
@@ -270,8 +280,14 @@ func (e *execution) runBatch(ctx context.Context, batch plan.Batch) {
 	})
 
 	// The fan-out never exceeds the batch size, so a worker only ever
-	// waits on a concurrency token.
+	// waits on a concurrency token. It is also capped by the limiter's
+	// global capacity: the scheduler must never start more competing
+	// tasks than the limiter can ever grant, otherwise every oversubscribed
+	// task spins on TryAcquire and inflates the rejected counter.
 	slots := s.maxParallel
+	if globalCap := s.limiter.Global(); globalCap > 0 && slots > globalCap {
+		slots = globalCap
+	}
 	if slots > batch.Size() {
 		slots = batch.Size()
 	}
@@ -379,6 +395,12 @@ func (e *execution) stopped() bool {
 
 func (e *execution) setStopped() {
 	e.mu.Lock()
+	if !e.stop && e.cancel != nil {
+		// Wake every task parked in limiter.Acquire so they observe the
+		// stop and abandon instead of blocking on a token that will never
+		// matter.
+		e.cancel()
+	}
 	e.stop = true
 	e.mu.Unlock()
 }
