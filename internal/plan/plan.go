@@ -189,9 +189,10 @@ func (p *Plan) CriticalPath(g *dag.Graph) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		sort.SliceStable(successors, func(a, b int) bool {
-			return successors[a] < successors[b]
-		})
+		// Successors is already in insertion / topological order, which is
+		// the documented tie-break for the critical path. Walk it in that
+		// order and take the first node whose height is one below the
+		// current node's.
 		next := ""
 		for _, candidate := range successors {
 			if p.height[candidate] == p.height[current]-1 {
