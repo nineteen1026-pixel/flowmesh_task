@@ -77,9 +77,13 @@ func WorkflowWithLimits(wf *model.Workflow, limits Limits) error {
 }
 
 // Vars checks that a set of run variables covers every variable the task
-// conditions of the workflow read. It returns nil when nothing is missing.
+// conditions of the workflow read. It returns nil when nothing is missing,
+// so callers can branch on the error alone without inspecting the issues.
 func Vars(wf *model.Workflow, vars map[string]string) error {
 	issues := CollectVars(wf, vars)
+	if len(issues) == 0 {
+		return nil
+	}
 	name := ""
 	if wf != nil {
 		name = wf.Name
@@ -88,7 +92,7 @@ func Vars(wf *model.Workflow, vars map[string]string) error {
 }
 
 // CollectVars returns one issue per condition variable that vars does not
-// define.
+// define. It returns nil when every required variable is present.
 func CollectVars(wf *model.Workflow, vars map[string]string) []Issue {
 	var issues []Issue
 	for _, name := range wf.ConditionVars() {
@@ -99,6 +103,9 @@ func CollectVars(wf *model.Workflow, vars map[string]string) []Issue {
 			Field:   "vars." + name,
 			Message: fmt.Sprintf("condition variable %q is not defined by the run", name),
 		})
+	}
+	if len(issues) == 0 {
+		return nil
 	}
 	return issues
 }

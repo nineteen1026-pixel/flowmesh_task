@@ -62,6 +62,35 @@ func EvalNode(node Node, env Env) (bool, error) {
 	return truthy(value), nil
 }
 
+// EngineNamespaces lists the variable namespaces the execution engine
+// injects into condition environments itself. A namespace is the prefix
+// up to and including the first dot. Variables in these namespaces are
+// available to conditions at runtime but are not something a caller can
+// or should supply, so they must not appear in any external enumeration
+// of the variables a workflow's conditions require.
+//
+//   - state.<task>: the lifecycle state of a task in the run
+//   - run.*:       run metadata such as run.id and run.workflow
+//   - output.<task>: the output produced by a finished task
+var EngineNamespaces = map[string]bool{
+	"state":  true,
+	"run":    true,
+	"output": true,
+}
+
+// IsEngineInjected reports whether name belongs to a namespace the
+// execution engine injects automatically (see EngineNamespaces). Such
+// variables are visible to conditions at runtime but are not supplied by
+// the caller.
+func IsEngineInjected(name string) bool {
+	for i := 0; i < len(name); i++ {
+		if name[i] == '.' {
+			return EngineNamespaces[name[:i]]
+		}
+	}
+	return false
+}
+
 // Variables lists the distinct variable names referenced by src.
 func Variables(src string) ([]string, error) {
 	if isBlank(src) {
@@ -77,10 +106,11 @@ func Variables(src string) ([]string, error) {
 	walk = func(n Node) {
 		switch typed := n.(type) {
 		case *Ident:
-			if !seen[typed.Name] {
-				seen[typed.Name] = true
-				out = append(out, typed.Name)
+			if seen[typed.Name] {
+				return
 			}
+			seen[typed.Name] = true
+			out = append(out, typed.Name)
 		case *Not:
 			walk(typed.Operand)
 		case *Binary:
@@ -91,6 +121,29 @@ func Variables(src string) ([]string, error) {
 	walk(node)
 	sort.Strings(out)
 	return out, nil
+}
+
+// ExternalVariables lists the distinct variable names referenced by src
+// that a caller must supply. It drops names the execution engine injects
+// automatically (see IsEngineInjected), so the result contains only
+// variables the caller is responsible for providing. It returns nil when
+// nothing is left, matching the empty-is-nil convention of Variables.
+func ExternalVariables(src string) ([]string, error) {
+	names, err := Variables(src)
+	if err != nil {
+		return nil, err
+	}
+	out := names[:0]
+	for _, name := range names {
+		if IsEngineInjected(name) {
+			continue
+		}
+		out = append(out, name)
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out[:len(out):len(out)], nil
 }
 
 // Check reports whether src is syntactically valid.
