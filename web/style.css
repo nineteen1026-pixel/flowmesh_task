@@ -1,0 +1,202 @@
+:root {
+  --bg: #0e1116;
+  --panel: #161b22;
+  --panel-2: #1c232c;
+  --line: #2a3441;
+  --fg: #d7dee7;
+  --dim: #7c8899;
+  --ok: #3fb950;
+  --bad: #f85149;
+  --busy: #58a6ff;
+  --warn: #d29922;
+  --idle: #4d5866;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.bar {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 10px 18px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+footer.bar {
+  border-bottom: none;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+
+.bar h1 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 1px;
+  color: var(--busy);
+}
+
+.sub { color: var(--dim); }
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px;
+}
+
+section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 14px 16px;
+}
+
+section h2 {
+  margin: 0 0 12px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--dim);
+}
+
+.hint { margin: 8px 0 0; color: var(--dim); }
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.tile {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--idle);
+  border-radius: 3px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tile.ok { border-left-color: var(--ok); }
+.tile.bad { border-left-color: var(--bad); }
+.tile.busy { border-left-color: var(--busy); }
+
+.tile-label { color: var(--dim); font-size: 11px; text-transform: uppercase; }
+.tile-value { font-size: 22px; }
+
+.batches {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.batch {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  align-items: start;
+  gap: 12px;
+}
+
+.batch-label {
+  color: var(--dim);
+  padding-top: 6px;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+
+.batch-nodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.node {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--idle);
+  border-radius: 3px;
+  padding: 8px 10px;
+}
+
+.node-name { display: block; }
+.node-meta { display: block; color: var(--dim); font-size: 11px; }
+
+.node.st-pending { border-top-color: var(--idle); }
+.node.st-ready { border-top-color: var(--warn); }
+.node.st-running { border-top-color: var(--busy); }
+.node.st-succeeded { border-top-color: var(--ok); }
+.node.st-failed { border-top-color: var(--bad); }
+.node.st-skipped { border-top-color: var(--dim); }
+.node.st-cancelled { border-top-color: var(--bad); }
+
+.legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 14px 0 0;
+  padding: 0;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.legend li { display: flex; align-items: center; gap: 6px; }
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--idle);
+  display: inline-block;
+}
+
+.dot.st-pending { background: var(--idle); }
+.dot.st-ready { background: var(--warn); }
+.dot.st-running { background: var(--busy); }
+.dot.st-succeeded { background: var(--ok); }
+.dot.st-failed { background: var(--bad); }
+.dot.st-skipped { background: var(--dim); }
+.dot.st-cancelled { background: var(--bad); }
+
+table.log {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.log th,
+table.log td {
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+table.log th {
+  color: var(--dim);
+  font-weight: normal;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+
+table.log td.seq,
+table.log td.time { color: var(--dim); white-space: nowrap; }
+
+table.log tr.empty td { color: var(--dim); text-align: center; }
+
+.lv-debug { color: var(--dim); }
+.lv-info { color: var(--busy); }
+.lv-warn { color: var(--warn); }
+.lv-error { color: var(--bad); }
+
+.offline { color: var(--bad); }
