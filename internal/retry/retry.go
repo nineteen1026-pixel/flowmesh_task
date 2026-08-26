@@ -215,14 +215,17 @@ func (s *Sleeper) Wait(attempt int, seed uint64) time.Duration {
 }
 
 // WaitFor pauses before the given attempt is retried without ever sleeping
-// past deadline. It reports false when the time left until the deadline
-// cannot hold the delay, in which case the caller must stop retrying.
+// past deadline. It reports false when the delay would not fit in the time
+// the deadline leaves, in which case the caller must stop retrying. The
+// fit is inclusive on the boundary: a delay that exactly equals the
+// remaining time is allowed, lands the clock on the deadline, and leaves
+// the subsequent Due check true so no retry can overstep.
 func (s *Sleeper) WaitFor(attempt int, seed uint64, deadline time.Time) (time.Duration, bool) {
 	if clock.Due(s.Clock, deadline) {
 		return 0, false
 	}
 	delay := s.Policy.DelayFor(attempt, seed)
-	if remaining := deadline.Sub(s.Clock.Now()); delay >= remaining {
+	if remaining := deadline.Sub(s.Clock.Now()); delay > remaining {
 		return 0, false
 	}
 	if delay > 0 {

@@ -104,3 +104,30 @@ func TestFakeImplementsClock(t *testing.T) {
 		t.Fatalf("fake clock reported the zero time")
 	}
 }
+
+func TestDueIsInclusiveOnTheBoundary(t *testing.T) {
+	f := NewFake()
+	deadline := f.Now().Add(10 * time.Second)
+
+	if Due(f, deadline) {
+		t.Fatalf("Due reported true before the deadline")
+	}
+
+	// Landing exactly on the deadline must count as due, so a retry loop
+	// that just slept to the boundary stops instead of overstepping.
+	f.Set(deadline)
+	if !Due(f, deadline) {
+		t.Fatalf("Due reported false when the clock equals the deadline")
+	}
+
+	// Strictly past the deadline is obviously due.
+	f.Advance(time.Nanosecond)
+	if !Due(f, deadline) {
+		t.Fatalf("Due reported false past the deadline")
+	}
+
+	// Nil clock falls back to the system clock and must not panic.
+	if !Due(nil, time.Now().Add(-time.Second)) {
+		t.Fatalf("Due(nil, past) reported false")
+	}
+}

@@ -46,12 +46,15 @@ func (systemClock) Sleep(d time.Duration) {
 	time.Sleep(d)
 }
 
-// Due reports whether the instant t has passed according to c.
+// Due reports whether the instant t has been reached according to c. It
+// is inclusive on the boundary: once c.Now() equals t the deadline is due,
+// so a caller that re-checks after sleeping exactly to t will stop rather
+// than overstep. The strict case (c.Now() past t) is obviously due too.
 func Due(c Clock, t time.Time) bool {
 	if c == nil {
 		c = System()
 	}
-	return c.Now().After(t)
+	return !c.Now().Before(t)
 }
 
 type waiter struct {
